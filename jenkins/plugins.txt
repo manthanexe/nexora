@@ -1,0 +1,5 @@
+workflow-aggregator
+git
+ssh-agent
+credentials-binding
+plain-credentials

@@ -1,0 +1,27 @@
+# Local Jenkins LTS helper for BridgeOps development.
+# Bound strictly to 127.0.0.1 so Jenkins is never exposed publicly.
+
+services:
+  jenkins:
+    build:
+      context: ./jenkins
+    container_name: bridgeops-jenkins
+    user: root
+    restart: unless-stopped
+    ports:
+      # Bound to 127.0.0.1 only — never expose Jenkins publicly.
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:50000:50000"
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - ./jenkins/init.groovy.d:/var/jenkins_home/init.groovy.d:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${USERPROFILE:-$HOME}/.aws:/root/.aws
+      - ${USERPROFILE:-$HOME}/.ssh:/bridgeops-ssh:ro
+
+volumes:
+  jenkins_home:
