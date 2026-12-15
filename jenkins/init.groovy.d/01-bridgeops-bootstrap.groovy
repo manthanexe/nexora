@@ -157,23 +157,22 @@ envKeys.each { key ->
     }
 }
 
-// 5. Provision parameterised Pipeline job bridgeops-deploy
+// 5. Provision or sync parameterised Pipeline job bridgeops-deploy
 def jobName = System.getenv('JENKINS_JOB') ?: 'bridgeops-deploy'
+def repoUrl = System.getenv('NEXORA_REPO_URL') ?: 'https://github.com/manthanexe/nexora.git'
+def scm = new GitSCM(
+    [new UserRemoteConfig(repoUrl, null, null, null)],
+    [new BranchSpec('*/main')],
+    null,
+    null,
+    []
+)
+def flowDef = new CpsScmFlowDefinition(scm, 'jenkins/Jenkinsfile')
+flowDef.setLightweight(true)
+
 def job = instance.getItem(jobName)
 if (job == null) {
     job = instance.createProject(WorkflowJob.class, jobName)
-    def repoUrl = 'https://github.com/manthanexe/nexora.git'
-    def scm = new GitSCM(
-        [new UserRemoteConfig(repoUrl, null, null, null)],
-        [new BranchSpec('*/main')],
-        null,
-        null,
-        []
-    )
-    def flowDef = new CpsScmFlowDefinition(scm, 'jenkins/Jenkinsfile')
-    flowDef.setLightweight(true)
-    job.setDefinition(flowDef)
-
     job.addProperty(new ParametersDefinitionProperty([
         new StringParameterDefinition('DEPLOYMENT_ID', '', 'Nexora deployment UUID'),
         new StringParameterDefinition('REPOSITORY_URL', '', 'Allowed Git repository URL'),
@@ -182,9 +181,12 @@ if (job == null) {
         new ChoiceParameterDefinition('DEPLOYMENT_TARGET', ['aws_ec2', 'virtualbox', 'both', 'aws_lambda'] as String[], 'Deployment target'),
         new StringParameterDefinition('IMAGE_TAG', '', 'Deterministic Docker image tag or release version')
     ]))
-    job.save()
     println("[BridgeOps] Created Pipeline job ${jobName}.")
+} else {
+    println("[BridgeOps] Synced Pipeline job ${jobName} SCM to ${repoUrl}.")
 }
+job.setDefinition(flowDef)
+job.save()
 
 instance.save()
 println('[BridgeOps] Bootstrap completed.')
