@@ -39,7 +39,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.frontend_origins_list(),
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-BridgeOps-Callback-Token"],
+        allow_headers=["Content-Type", "Authorization", "X-Nexora-Callback-Token", "X-BridgeOps-Callback-Token"],
     )
 
     @application.exception_handler(Exception)

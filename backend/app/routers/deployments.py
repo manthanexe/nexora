@@ -93,6 +93,7 @@ async def receive_jenkins_callback(
     deployment_id: str,
     request: Request,
     event: DeploymentCallbackEvent,
+    x_nexora_callback_token: str | None = Header(default=None, alias="X-Nexora-Callback-Token"),
     x_bridgeops_callback_token: str | None = Header(default=None, alias="X-BridgeOps-Callback-Token"),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
@@ -112,7 +113,8 @@ async def receive_jenkins_callback(
             detail="Callback payload exceeds maximum allowed size.",
         )
 
-    if not verify_callback_token(x_bridgeops_callback_token, settings.jenkins_callback_token):
+    provided_token = x_nexora_callback_token or x_bridgeops_callback_token
+    if not verify_callback_token(provided_token, settings.jenkins_callback_token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing callback authentication token.",

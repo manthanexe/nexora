@@ -3,23 +3,23 @@ import groovy.json.JsonOutput
 def sendCallback(String deploymentId, Map payload) {
     def callbackBase = (env.BACKEND_CALLBACK_URL ?: 'http://host.docker.internal:8000').replaceAll('/+$', '')
     def url = "${callbackBase}/api/internal/deployments/${deploymentId}/events"
-    writeFile file: 'bridgeops-callback.json', text: JsonOutput.toJson(payload)
+    writeFile file: 'nexora-callback.json', text: JsonOutput.toJson(payload)
 
-    withCredentials([string(credentialsId: 'bridgeops-callback-token', variable: 'BRIDGEOPS_CALLBACK_TOKEN')]) {
+    withCredentials([string(credentialsId: 'nexora-callback-token', variable: 'NEXORA_CALLBACK_TOKEN')]) {
         withEnv(["CALLBACK_URL=${url}"]) {
             sh '''
               set -eu
-              curl -fsS --max-time 15 -X POST "$CALLBACK_URL" \
+              curl -4 -fsS --connect-timeout 5 --max-time 15 -X POST "$CALLBACK_URL" \
                 -H "Content-Type: application/json" \
-                -H "X-BridgeOps-Callback-Token: $BRIDGEOPS_CALLBACK_TOKEN" \
-                --data-binary @bridgeops-callback.json >/dev/null || echo "Warning: callback delivery failed"
+                -H "X-Nexora-Callback-Token: $NEXORA_CALLBACK_TOKEN" \
+                --data-binary @nexora-callback.json >/dev/null || echo "Warning: callback delivery failed"
             '''
         }
     }
 }
 
 def deployDockerOverSsh(String credId, String sshUser, String host, String sshPort, String appPort, String imageTag, String tarFile, String deployEnv, String targetId) {
-    def remoteArchive = "/tmp/bridgeops-${env.BUILD_NUMBER}-${targetId}.tar.gz"
+    def remoteArchive = "/tmp/nexora-${env.BUILD_NUMBER}-${targetId}.tar.gz"
     def result = [target: targetId, host: host, port: (appPort as int), image_tag: imageTag]
 
     try {
@@ -38,15 +38,15 @@ def deployDockerOverSsh(String credId, String sshUser, String host, String sshPo
                 sh '''
                   set -eu
                   scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -P "$TARGET_SSH_PORT" "$LOCAL_TAR" "${TARGET_USER}@${TARGET_HOST}:${REMOTE_TAR}"
-                  scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -P "$TARGET_SSH_PORT" scripts/remote-deploy.sh "${TARGET_USER}@${TARGET_HOST}:/tmp/bridgeops-remote-deploy.sh"
+                  scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -P "$TARGET_SSH_PORT" scripts/remote-deploy.sh "${TARGET_USER}@${TARGET_HOST}:/tmp/nexora-remote-deploy.sh"
                   ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -p "$TARGET_SSH_PORT" "${TARGET_USER}@${TARGET_HOST}" \
-                    "chmod +x /tmp/bridgeops-remote-deploy.sh && /tmp/bridgeops-remote-deploy.sh bridgeops-sample-app '$IMG_TAG' '$TARGET_APP_PORT' '$DEP_ENV' '$DEP_TARGET' '$REMOTE_TAR'"
+                    "chmod +x /tmp/nexora-remote-deploy.sh && /tmp/nexora-remote-deploy.sh nexora-sample-app '$IMG_TAG' '$TARGET_APP_PORT' '$DEP_ENV' '$DEP_TARGET' '$REMOTE_TAR'"
                 '''
             }
         }
 
         def healthOk = sh(
-            script: "curl -fsS --max-time 10 'http://${host}:${appPort}/health' | grep -q '\"ok\"'",
+            script: "curl -4 -fsS --connect-timeout 5 --max-time 10 'http://${host}:${appPort}/health' | grep -q '\"ok\"'",
             returnStatus: true
         ) == 0
 
@@ -79,7 +79,7 @@ pipeline {
     }
 
     parameters {
-        string(name: 'DEPLOYMENT_ID', defaultValue: '', description: 'BridgeOps deployment UUID')
+        string(name: 'DEPLOYMENT_ID', defaultValue: '', description: 'Nexora deployment UUID')
         string(name: 'REPOSITORY_URL', defaultValue: '', description: 'Allowed Git repository URL')
         string(name: 'BRANCH', defaultValue: 'main', description: 'Git branch to deploy')
         choice(name: 'DEPLOYMENT_MODE', choices: ['public', 'private', 'hybrid', 'lambda'], description: 'Deployment mode')
@@ -176,15 +176,15 @@ pipeline {
                     if (params.DEPLOYMENT_TARGET == 'aws_lambda') {
                         sh '''
                           set -eu
-                          rm -f bridgeops-lambda.zip
-                          (cd sample-lambda && zip -r ../bridgeops-lambda.zip lambda_function.py)
+                          rm -f nexora-lambda.zip
+                          (cd sample-lambda && zip -r ../nexora-lambda.zip lambda_function.py)
                         '''
                     } else {
                         withEnv(["IMG_TAG=${params.IMAGE_TAG}"]) {
                             sh '''
                               set -eu
                               docker build -t "$IMG_TAG" sample-app
-                              docker save "$IMG_TAG" | gzip -1 > bridgeops-image.tar.gz
+                              docker save "$IMG_TAG" | gzip -1 > nexora-image.tar.gz
                             '''
                         }
                     }
@@ -204,7 +204,7 @@ pipeline {
                         def ec2User = env.AWS_EC2_SSH_USER ?: 'ubuntu'
                         def ec2Port = env.AWS_EC2_APP_PORT ?: '8000'
                         def ec2Cred = env.AWS_EC2_SSH_CREDENTIAL_ID ?: 'aws-ec2-ssh-key'
-                        def res = deployDockerOverSsh(ec2Cred, ec2User, ec2Host, '22', ec2Port, params.IMAGE_TAG, 'bridgeops-image.tar.gz', 'public', 'aws_ec2')
+                        def res = deployDockerOverSsh(ec2Cred, ec2User, ec2Host, '22', ec2Port, params.IMAGE_TAG, 'nexora-image.tar.gz', 'public', 'aws_ec2')
                         results['aws_ec2'] = res
                         if (res.status != 'success') {
                             overallStatus = 'failed'
@@ -216,7 +216,7 @@ pipeline {
                         def vmSshPort = env.PRIVATE_VM_SSH_PORT ?: '22'
                         def vmAppPort = env.PRIVATE_VM_APP_PORT ?: '8000'
                         def vmCred = env.PRIVATE_VM_SSH_CREDENTIAL_ID ?: 'private-vm-ssh-key'
-                        def res = deployDockerOverSsh(vmCred, vmUser, vmHost, vmSshPort, vmAppPort, params.IMAGE_TAG, 'bridgeops-image.tar.gz', 'private', 'virtualbox')
+                        def res = deployDockerOverSsh(vmCred, vmUser, vmHost, vmSshPort, vmAppPort, params.IMAGE_TAG, 'nexora-image.tar.gz', 'private', 'virtualbox')
                         results['virtualbox'] = res
                         if (res.status != 'success') {
                             overallStatus = 'failed'
@@ -234,8 +234,8 @@ pipeline {
                         def vmAppPort = env.PRIVATE_VM_APP_PORT ?: '8000'
                         def vmCred = env.PRIVATE_VM_SSH_CREDENTIAL_ID ?: 'private-vm-ssh-key'
 
-                        def ec2Res = deployDockerOverSsh(ec2Cred, ec2User, ec2Host, '22', ec2Port, params.IMAGE_TAG, 'bridgeops-image.tar.gz', 'hybrid', 'aws_ec2')
-                        def vmRes = deployDockerOverSsh(vmCred, vmUser, vmHost, vmSshPort, vmAppPort, params.IMAGE_TAG, 'bridgeops-image.tar.gz', 'hybrid', 'virtualbox')
+                        def ec2Res = deployDockerOverSsh(ec2Cred, ec2User, ec2Host, '22', ec2Port, params.IMAGE_TAG, 'nexora-image.tar.gz', 'hybrid', 'aws_ec2')
+                        def vmRes = deployDockerOverSsh(vmCred, vmUser, vmHost, vmSshPort, vmAppPort, params.IMAGE_TAG, 'nexora-image.tar.gz', 'hybrid', 'virtualbox')
                         results['aws_ec2'] = ec2Res
                         results['virtualbox'] = vmRes
 
@@ -258,7 +258,7 @@ pipeline {
                               aws lambda update-function-code \
                                 --region "$LAMBDA_REGION" \
                                 --function-name "$FN_NAME" \
-                                --zip-file fileb://bridgeops-lambda.zip >/dev/null
+                                --zip-file fileb://nexora-lambda.zip >/dev/null
 
                               for attempt in $(seq 1 20); do
                                 status=$(aws lambda get-function-configuration \
@@ -337,7 +337,7 @@ pipeline {
             }
         }
         always {
-            sh 'rm -rf .pipeline-venv bridgeops-image.tar.gz bridgeops-lambda.zip bridgeops-callback.json'
+            sh 'rm -rf .pipeline-venv nexora-image.tar.gz nexora-lambda.zip nexora-callback.json'
         }
     }
 }

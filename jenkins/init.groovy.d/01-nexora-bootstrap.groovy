@@ -35,19 +35,19 @@ if (!(instance.getSecurityRealm() instanceof HudsonPrivateSecurityRealm)) {
 }
 def realm = (HudsonPrivateSecurityRealm) instance.getSecurityRealm()
 
-def adminPassFile = new File('/var/jenkins_home/.bridgeops-admin-password')
-if (realm.getUser('bridgeops-admin') == null) {
+def adminPassFile = new File('/var/jenkins_home/.nexora-admin-password')
+if (realm.getUser('nexora-admin') == null) {
     def adminPass = randomHex(16)
-    realm.createAccount('bridgeops-admin', adminPass)
+    realm.createAccount('nexora-admin', adminPass)
     adminPassFile.text = adminPass + '\n'
-    println('[BridgeOps] Created Jenkins admin user bridgeops-admin.')
+    println('[Nexora] Created Jenkins admin user nexora-admin.')
 }
 
-def apiUserName = System.getenv('JENKINS_USER') ?: 'bridgeops-api-user'
+def apiUserName = System.getenv('JENKINS_USER') ?: 'nexora-api-user'
 def apiUser = realm.getUser(apiUserName)
 if (apiUser == null) {
     apiUser = realm.createAccount(apiUserName, randomHex(20))
-    println("[BridgeOps] Created Jenkins API user ${apiUserName}.")
+    println("[Nexora] Created Jenkins API user ${apiUserName}.")
 }
 
 def strategy = new FullControlOnceLoggedInAuthorizationStrategy()
@@ -55,19 +55,19 @@ strategy.setAllowAnonymousRead(false)
 instance.setAuthorizationStrategy(strategy)
 
 // 2. Generate API token for FastAPI if not already generated
-def apiTokenFile = new File('/var/jenkins_home/.bridgeops-api-token')
+def apiTokenFile = new File('/var/jenkins_home/.nexora-api-token')
 def tokenProp = apiUser.getProperty(ApiTokenProperty.class)
 if (tokenProp == null) {
     tokenProp = new ApiTokenProperty()
     apiUser.addProperty(tokenProp)
 }
 def existingTokens = tokenProp.getTokenStore().getTokenListSortedByName()
-def hasBridgeOpsToken = existingTokens.any { it.name == 'bridgeops-fastapi' }
-if (!hasBridgeOpsToken && !apiTokenFile.exists()) {
-    def generated = tokenProp.getTokenStore().generateNewToken('bridgeops-fastapi')
+def hasNexoraToken = existingTokens.any { it.name == 'nexora-fastapi' }
+if (!hasNexoraToken && !apiTokenFile.exists()) {
+    def generated = tokenProp.getTokenStore().generateNewToken('nexora-fastapi')
     apiUser.save()
     apiTokenFile.text = generated.plainValue + '\n'
-    println("[BridgeOps] Generated API token for ${apiUserName}.")
+    println("[Nexora] Generated API token for ${apiUserName}.")
 }
 
 // 3. Register callback secret credential from JENKINS_CALLBACK_TOKEN env var
@@ -75,11 +75,11 @@ def callbackToken = System.getenv('JENKINS_CALLBACK_TOKEN') ?: ''
 if (callbackToken && callbackToken != 'replace_with_long_random_secret') {
     def store = SystemCredentialsProvider.getInstance().getStore()
     def domain = Domain.global()
-    def existing = store.getCredentials(domain).find { it.id == 'bridgeops-callback-token' }
+    def existing = store.getCredentials(domain).find { it.id == 'nexora-callback-token' }
     def newCred = new StringCredentialsImpl(
         CredentialsScope.GLOBAL,
-        'bridgeops-callback-token',
-        'BridgeOps FastAPI callback authentication token',
+        'nexora-callback-token',
+        'Nexora FastAPI callback authentication token',
         Secret.fromString(callbackToken.trim())
     )
     if (existing != null) {
@@ -87,7 +87,7 @@ if (callbackToken && callbackToken != 'replace_with_long_random_secret') {
     } else {
         store.addCredentials(domain, newCred)
     }
-    println('[BridgeOps] Configured Jenkins credential bridgeops-callback-token.')
+    println('[Nexora] Configured Jenkins credential nexora-callback-token.')
 }
 
 // 3b. Register SSH private key credentials from read-only mounted host ~/.ssh if present
@@ -110,20 +110,20 @@ def syncSshKey = { String credId, String username, String keyFilePath, String de
         } else {
             store.addCredentials(domain, newCred)
         }
-        println("[BridgeOps] Configured SSH credential ${credId} for user ${username}.")
+        println("[Nexora] Configured SSH credential ${credId} for user ${username}.")
     }
 }
 syncSshKey(
     System.getenv('AWS_EC2_SSH_CREDENTIAL_ID') ?: 'aws-ec2-ssh-key',
     System.getenv('AWS_EC2_SSH_USER') ?: 'ubuntu',
-    '/bridgeops-ssh/bridgeops_ec2.pem',
-    'BridgeOps AWS EC2 SSH key'
+    '/nexora-ssh/bridgeops_ec2.pem',
+    'Nexora AWS EC2 SSH key'
 )
 syncSshKey(
     System.getenv('PRIVATE_VM_SSH_CREDENTIAL_ID') ?: 'private-vm-ssh-key',
     System.getenv('PRIVATE_VM_SSH_USER') ?: 'bridgeops',
-    '/bridgeops-ssh/bridgeops_vm',
-    'BridgeOps VirtualBox Ubuntu VM SSH key'
+    '/nexora-ssh/bridgeops_vm',
+    'Nexora VirtualBox Ubuntu VM SSH key'
 )
 
 // 4. Global non-secret environment variables
@@ -157,8 +157,8 @@ envKeys.each { key ->
     }
 }
 
-// 5. Provision or sync parameterised Pipeline job bridgeops-deploy
-def jobName = System.getenv('JENKINS_JOB') ?: 'bridgeops-deploy'
+// 5. Provision or sync parameterised Pipeline job nexora-deploy
+def jobName = System.getenv('JENKINS_JOB') ?: 'nexora-deploy'
 def repoUrl = System.getenv('NEXORA_REPO_URL') ?: 'https://github.com/manthanexe/nexora.git'
 def scm = new GitSCM(
     [new UserRemoteConfig(repoUrl, null, null, null)],
@@ -181,12 +181,12 @@ if (job == null) {
         new ChoiceParameterDefinition('DEPLOYMENT_TARGET', ['aws_ec2', 'virtualbox', 'both', 'aws_lambda'] as String[], 'Deployment target'),
         new StringParameterDefinition('IMAGE_TAG', '', 'Deterministic Docker image tag or release version')
     ]))
-    println("[BridgeOps] Created Pipeline job ${jobName}.")
+    println("[Nexora] Created Pipeline job ${jobName}.")
 } else {
-    println("[BridgeOps] Synced Pipeline job ${jobName} SCM to ${repoUrl}.")
+    println("[Nexora] Synced Pipeline job ${jobName} SCM to ${repoUrl}.")
 }
 job.setDefinition(flowDef)
 job.save()
 
 instance.save()
-println('[BridgeOps] Bootstrap completed.')
+println('[Nexora] Bootstrap completed.')

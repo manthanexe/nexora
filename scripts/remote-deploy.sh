@@ -59,10 +59,12 @@ else
   docker load -i "$ARCHIVE_PATH"
 fi
 
-if docker ps -a --format '{{.Names}}' | grep -Fxq "$CONTAINER_NAME"; then
-  echo "Stopping and removing previous container $CONTAINER_NAME..."
-  docker rm -f "$CONTAINER_NAME"
-fi
+for legacy_name in "$CONTAINER_NAME" "bridgeops-sample-app"; do
+  if docker ps -a --format '{{.Names}}' | grep -Fxq "$legacy_name"; then
+    echo "Stopping and removing previous container $legacy_name..."
+    docker rm -f "$legacy_name"
+  fi
+done
 
 echo "Starting container $CONTAINER_NAME on port ${HOST_PORT}:8000 with tag $IMAGE_TAG..."
 docker run -d \

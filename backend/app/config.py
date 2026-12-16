@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_host: str = "0.0.0.0"
     api_port: int = 8000
-    database_url: str = "sqlite:///./bridgeops.db"
+    database_url: str = "sqlite:///./nexora.db"
     frontend_origin: str = "http://localhost:5173"
     allowed_repo_prefixes: str = "https://github.com/"
     http_timeout_seconds: int = 15
@@ -46,8 +46,8 @@ class Settings(BaseSettings):
 
     # Jenkins
     jenkins_url: str = "http://localhost:8080"
-    jenkins_job: str = "bridgeops-deploy"
-    jenkins_user: str = "bridgeops-api-user"
+    jenkins_job: str = "nexora-deploy"
+    jenkins_user: str = "nexora-api-user"
     jenkins_api_token: str = ""
     jenkins_callback_token: str = ""
     backend_callback_url: str = "http://host.docker.internal:8000"
