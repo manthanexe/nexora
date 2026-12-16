@@ -6,6 +6,7 @@ services:
     build:
       context: ./jenkins
     container_name: nexora-jenkins
+    init: true
     user: root
     restart: unless-stopped
     ports:
